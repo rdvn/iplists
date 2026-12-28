@@ -1,7 +1,5 @@
 name: Update github ip lists
 on:
-  schedule:
-    - cron: "00 * * * *"
   workflow_dispatch:
 
 concurrency:
@@ -13,6 +11,8 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
+    outputs:
+      need-deploy: ${{ steps.need-deploy.outputs.test }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -22,16 +22,19 @@ jobs:
       - name: Update
         run: curl --silent https://api.github.com/meta | jq -r '.hooks[]' > github-hooks.txt
       - name: Got new content?
+        id: need-deploy
         run: |
           git add -A
-          git diff --exit-code HEAD && exit 1 || exit 0
+          git diff --exit-code HEAD && echo "test=0" >> "$GITHUB_OUTPUT" || echo "test=1" >> "$GITHUB_OUTPUT"
       - name: Commit
+        if: ${{ steps.need-deploy.outputs.test == '1' }}
         run: |
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot] <github-actions[bot]@users.noreply.github.com>'
           git commit -am "chore: updated github hooks ip list"
           git push
       - name: Upload artifact
+        if: ${{ steps.need-deploy.outputs.test == '1' }}
         uses: actions/upload-pages-artifact@v5
         with:
           path: '.'
@@ -42,6 +45,7 @@ jobs:
       pages: write
       id-token: write
     needs: update
+    if: ${{ needs.update.outputs.need-deploy == '1' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
