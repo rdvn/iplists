@@ -1,0 +1,52 @@
+name: Update github ip lists
+on:
+  schedule:
+    - cron: "00 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  update:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Pages
+        id: pages
+        uses: actions/configure-pages@v6
+      - name: Update
+        run: curl --silent https://api.github.com/meta | jq -r '.hooks[]' > github-hooks.txt
+      - name: Got new content?
+        run: |
+          git add -A
+          git diff --exit-code HEAD && exit 1 || exit 0
+      - name: Commit
+        run: |
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email 'github-actions[bot] <github-actions[bot]@users.noreply.github.com>'
+          git commit -am "chore: updated github hooks ip list"
+          git push
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: '.'
+
+  deploy:
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    needs: update
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
